@@ -1,5 +1,5 @@
-import { useState, useEffect, useRef, useCallback } from "react";
-import Map, { Marker, Source, Layer } from "react-map-gl";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import Map, { Marker, Source, Layer } from "react-map-gl/mapbox";
 import "mapbox-gl/dist/mapbox-gl.css";
 
 /* ═══════════════════════════════════════════════════════════════
@@ -174,6 +174,21 @@ function uiFilter(query, row, fields) {
   if (!query) return true;
   const q = query.toLowerCase();
   return fields.some(k => `${row?.[k] ?? ""}`.toLowerCase().includes(q));
+}
+
+function norm(s) {
+  return `${s ?? ""}`.toLowerCase().trim();
+}
+
+function matchRouteToken(input, fields = []) {
+  const q = norm(input);
+  if (!q) return true;
+  const codeMatch = q.match(/\(([^)]+)\)\s*$/);
+  const code = codeMatch ? norm(codeMatch[1]) : "";
+  return fields.some(f => {
+    const v = norm(f);
+    return code ? (v === code || v.includes(q)) : v.includes(q);
+  });
 }
 
 function normalizeAviationFlight(row) {
@@ -1201,34 +1216,89 @@ function TrainModal({ t, onClose }) {
 /* ═══════════════════════════════════════════════════════════════
    SEARCH BOX
 ═══════════════════════════════════════════════════════════════ */
-function SearchBox({ value, onChange, onSearch, placeholder, loading }) {
+function RouteSearchBox({
+  textValue,
+  onTextChange,
+  fromValue,
+  onFromChange,
+  toValue,
+  onToChange,
+  onSearch,
+  textPlaceholder,
+  fromPlaceholder,
+  toPlaceholder,
+  loading,
+  fromOptions = [],
+  toOptions = [],
+  fromListId,
+  toListId,
+}) {
+  const inputStyle = {
+    width: "100%", padding: "13px 17px 13px 44px",
+    background: "rgba(255,255,255,.04)", border: "1px solid rgba(201,168,76,.2)",
+    borderRadius: 12, color: "white", fontSize: 14, outline: "none", fontFamily: "inherit",
+    transition: "border .2s",
+  };
+
   return (
-    <div style={{ display: "flex", gap: 10, marginBottom: 22 }}>
-      <div style={{ flex: 1, position: "relative" }}>
-        <span style={{ position: "absolute", left: 15, top: "50%", transform: "translateY(-50%)", fontSize: 16, opacity: .4, pointerEvents: "none" }}>🔍</span>
-        <input
-          value={value}
-          onChange={e => onChange(e.target.value)}
-          onKeyDown={e => e.key === "Enter" && onSearch()}
-          placeholder={placeholder}
-          style={{
-            width: "100%", padding: "13px 17px 13px 44px",
-            background: "rgba(255,255,255,.04)", border: "1px solid rgba(201,168,76,.2)",
-            borderRadius: 12, color: "white", fontSize: 14, outline: "none", fontFamily: "inherit",
-            transition: "border .2s",
-          }}
-          onFocus={e => e.target.style.border = "1px solid rgba(201,168,76,.5)"}
-          onBlur={e => e.target.style.border = "1px solid rgba(201,168,76,.2)"}
-        />
+    <div style={{ display: "grid", gap: 10, marginBottom: 22 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 10 }}>
+        <div style={{ position: "relative" }}>
+          <span style={{ position: "absolute", left: 15, top: "50%", transform: "translateY(-50%)", fontSize: 16, opacity: .4, pointerEvents: "none" }}>🛫</span>
+          <input
+            value={fromValue}
+            list={fromListId}
+            onChange={e => onFromChange(e.target.value)}
+            onKeyDown={e => e.key === "Enter" && onSearch()}
+            placeholder={fromPlaceholder}
+            style={inputStyle}
+            onFocus={e => e.target.style.border = "1px solid rgba(201,168,76,.5)"}
+            onBlur={e => e.target.style.border = "1px solid rgba(201,168,76,.2)"}
+          />
+          <datalist id={fromListId}>
+            {fromOptions.map(v => <option key={`f-${v}`} value={v} />)}
+          </datalist>
+        </div>
+
+        <div style={{ position: "relative" }}>
+          <span style={{ position: "absolute", left: 15, top: "50%", transform: "translateY(-50%)", fontSize: 16, opacity: .4, pointerEvents: "none" }}>🛬</span>
+          <input
+            value={toValue}
+            list={toListId}
+            onChange={e => onToChange(e.target.value)}
+            onKeyDown={e => e.key === "Enter" && onSearch()}
+            placeholder={toPlaceholder}
+            style={inputStyle}
+            onFocus={e => e.target.style.border = "1px solid rgba(201,168,76,.5)"}
+            onBlur={e => e.target.style.border = "1px solid rgba(201,168,76,.2)"}
+          />
+          <datalist id={toListId}>
+            {toOptions.map(v => <option key={`t-${v}`} value={v} />)}
+          </datalist>
+        </div>
+
+        <div style={{ position: "relative" }}>
+          <span style={{ position: "absolute", left: 15, top: "50%", transform: "translateY(-50%)", fontSize: 16, opacity: .4, pointerEvents: "none" }}>🔍</span>
+          <input
+            value={textValue}
+            onChange={e => onTextChange(e.target.value)}
+            onKeyDown={e => e.key === "Enter" && onSearch()}
+            placeholder={textPlaceholder}
+            style={inputStyle}
+            onFocus={e => e.target.style.border = "1px solid rgba(201,168,76,.5)"}
+            onBlur={e => e.target.style.border = "1px solid rgba(201,168,76,.2)"}
+          />
+        </div>
+
+        <button onClick={onSearch} disabled={loading} style={{
+          padding: "0 22px", borderRadius: 12, border: "none", cursor: loading ? "wait" : "pointer",
+          background: loading ? "rgba(201,168,76,.3)" : "linear-gradient(135deg,#c9a84c,#e8c66d)",
+          color: "#080d1c", fontWeight: 800, fontSize: 13, fontFamily: "inherit",
+          letterSpacing: ".03em", opacity: loading ? .7 : 1, whiteSpace: "nowrap", transition: "all .2s",
+        }}>
+          {loading ? "Fetching…" : "Search"}
+        </button>
       </div>
-      <button onClick={onSearch} disabled={loading} style={{
-        padding: "0 22px", borderRadius: 12, border: "none", cursor: loading ? "wait" : "pointer",
-        background: loading ? "rgba(201,168,76,.3)" : "linear-gradient(135deg,#c9a84c,#e8c66d)",
-        color: "#080d1c", fontWeight: 800, fontSize: 13, fontFamily: "inherit",
-        letterSpacing: ".03em", opacity: loading ? .7 : 1, whiteSpace: "nowrap", transition: "all .2s",
-      }}>
-        {loading ? "Fetching…" : "Search"}
-      </button>
     </div>
   );
 }
@@ -1259,16 +1329,19 @@ function FlightsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [selected, setSelected] = useState(null);
-  const [inputVal, setInputVal] = useState("");
-  const [activeQuery, setActiveQuery] = useState("");
+  const [textInput, setTextInput] = useState("");
+  const [fromInput, setFromInput] = useState("");
+  const [toInput, setToInput] = useState("");
+  const [activeFilters, setActiveFilters] = useState({ text: "", from: "", to: "" });
   const [lastUpdated, setLastUpdated] = useState("");
   const [countdown, setCountdown] = useState(LIVE_REFRESH_MS / 1000);
   const refreshRef = useRef(null);
   const cdRef = useRef(null);
 
-  const load = useCallback(async (q = "") => {
+  const load = useCallback(async (filters = { text: "", from: "", to: "" }) => {
     setLoading(true); setError(null);
     try {
+      const q = `${filters.text} ${filters.from} ${filters.to}`.trim();
       const data = await fetchFlights(q);
       setFlights(Array.isArray(data) ? data : []);
       setLastUpdated(new Date().toLocaleTimeString());
@@ -1279,19 +1352,44 @@ function FlightsPage() {
   }, []);
 
   useEffect(() => {
-    load(activeQuery);
+    load(activeFilters);
     clearInterval(refreshRef.current);
-    refreshRef.current = setInterval(() => load(activeQuery), LIVE_REFRESH_MS);
+    refreshRef.current = setInterval(() => load(activeFilters), LIVE_REFRESH_MS);
     return () => clearInterval(refreshRef.current);
-  }, [activeQuery, load]);
+  }, [activeFilters, load]);
 
   useEffect(() => {
     cdRef.current = setInterval(() => setCountdown(p => p <= 1 ? LIVE_REFRESH_MS / 1000 : p - 1), 1000);
     return () => clearInterval(cdRef.current);
   }, []);
 
+  const fromOptions = useMemo(() => {
+    const s = new Set();
+    flights.forEach(f => s.add(`${f.fromCity} (${f.from})`));
+    return Array.from(s).sort();
+  }, [flights]);
+
+  const toOptions = useMemo(() => {
+    const s = new Set();
+    flights.forEach(f => s.add(`${f.toCity} (${f.to})`));
+    return Array.from(s).sort();
+  }, [flights]);
+
+  const visibleFlights = useMemo(() => {
+    return flights.filter(f => {
+      const textOk = !activeFilters.text || uiFilter(activeFilters.text, f, ["id", "airline", "from", "to", "fromCity", "toCity", "fromState", "toState", "fromCountry", "toCountry"]);
+      const fromOk = matchRouteToken(activeFilters.from, [f.from, f.fromCity, f.fromState, f.fromCountry, `${f.fromCity} (${f.from})`]);
+      const toOk = matchRouteToken(activeFilters.to, [f.to, f.toCity, f.toState, f.toCountry, `${f.toCity} (${f.to})`]);
+      return textOk && fromOk && toOk;
+    });
+  }, [flights, activeFilters]);
+
   const handleSearch = () => {
-    setActiveQuery(inputVal.trim());
+    setActiveFilters({
+      text: textInput.trim(),
+      from: fromInput.trim(),
+      to: toInput.trim(),
+    });
   };
 
   return (
@@ -1302,24 +1400,38 @@ function FlightsPage() {
         <p style={{ fontSize: 13, color: "rgba(255,255,255,.38)" }}>Search any flight number, airline, airport, or city — updates every 45 seconds with live delays</p>
       </div>
 
-      <SearchBox value={inputVal} onChange={setInputVal} onSearch={handleSearch}
-        placeholder="e.g. EK202 · Emirates · LHR · New York · Tokyo · Singapore…"
-        loading={loading}/>
+      <RouteSearchBox
+        textValue={textInput}
+        onTextChange={setTextInput}
+        fromValue={fromInput}
+        onFromChange={setFromInput}
+        toValue={toInput}
+        onToChange={setToInput}
+        onSearch={handleSearch}
+        textPlaceholder="Flight code / airline / country"
+        fromPlaceholder="Departure (e.g. New York (JFK))"
+        toPlaceholder="Arrival (e.g. Dubai (DXB))"
+        loading={loading}
+        fromOptions={fromOptions}
+        toOptions={toOptions}
+        fromListId="flight-from-list"
+        toListId="flight-to-list"
+      />
 
       <LiveBar lastUpdated={lastUpdated} nextIn={countdown} loading={loading}/>
 
       {error && <div style={{ padding: "12px 17px", background: "rgba(239,68,68,.08)", border: "1px solid rgba(239,68,68,.2)", borderRadius: 12, color: "#f87171", fontSize: 13, marginBottom: 16 }}>{error}</div>}
 
       <div style={{ display: "grid", gap: 13 }}>
-        {loading && !flights.length
+        {loading && !visibleFlights.length
           ? Array.from({ length: 5 }).map((_, i) => <Skeleton key={i}/>)
-          : !flights.length
+          : !visibleFlights.length
             ? <div style={{ textAlign: "center", padding: 60, color: "rgba(255,255,255,.28)" }}>
                 <div style={{ fontSize: 48, marginBottom: 14 }}>✈️</div>
-                <div style={{ fontSize: 15 }}>No flights found{activeQuery ? ` for "${activeQuery}"` : ""}.</div>
+                <div style={{ fontSize: 15 }}>No flights found for selected departure/arrival filters.</div>
                 <div style={{ fontSize: 12, marginTop: 6 }}>Try a different search.</div>
               </div>
-            : flights.map((f, i) => (
+            : visibleFlights.map((f, i) => (
                 <div key={f.id+i} style={{ animation: "slideUp .35s ease forwards", animationDelay: `${i*.04}s`, opacity: 0 }}>
                   <FlightCard f={f} onClick={setSelected}/>
                 </div>
@@ -1340,16 +1452,19 @@ function TrainsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [selected, setSelected] = useState(null);
-  const [inputVal, setInputVal] = useState("");
-  const [activeQuery, setActiveQuery] = useState("");
+  const [textInput, setTextInput] = useState("");
+  const [fromInput, setFromInput] = useState("");
+  const [toInput, setToInput] = useState("");
+  const [activeFilters, setActiveFilters] = useState({ text: "", from: "", to: "" });
   const [lastUpdated, setLastUpdated] = useState("");
   const [countdown, setCountdown] = useState(LIVE_REFRESH_MS / 1000);
   const refreshRef = useRef(null);
   const cdRef = useRef(null);
 
-  const load = useCallback(async (q = "") => {
+  const load = useCallback(async (filters = { text: "", from: "", to: "" }) => {
     setLoading(true); setError(null);
     try {
+      const q = `${filters.text} ${filters.from} ${filters.to}`.trim();
       const data = await fetchTrains(q);
       setTrains(Array.isArray(data) ? data : []);
       setLastUpdated(new Date().toLocaleTimeString());
@@ -1360,19 +1475,55 @@ function TrainsPage() {
   }, []);
 
   useEffect(() => {
-    load(activeQuery);
+    load(activeFilters);
     clearInterval(refreshRef.current);
-    refreshRef.current = setInterval(() => load(activeQuery), LIVE_REFRESH_MS);
+    refreshRef.current = setInterval(() => load(activeFilters), LIVE_REFRESH_MS);
     return () => clearInterval(refreshRef.current);
-  }, [activeQuery, load]);
+  }, [activeFilters, load]);
 
   useEffect(() => {
     cdRef.current = setInterval(() => setCountdown(p => p <= 1 ? LIVE_REFRESH_MS / 1000 : p - 1), 1000);
     return () => clearInterval(cdRef.current);
   }, []);
 
+  const stationOptions = useMemo(() => {
+    const s = new Set();
+    trains.forEach(t => {
+      s.add(`${t.fromCity} (${t.from})`);
+      s.add(`${t.toCity} (${t.to})`);
+      (t.stations || []).forEach(st => s.add(`${st.name} (${st.code})`));
+    });
+    return Array.from(s).sort();
+  }, [trains]);
+
+  const visibleTrains = useMemo(() => {
+    return trains.filter(t => {
+      const textOk = !activeFilters.text || (
+        uiFilter(activeFilters.text, t, ["id", "name", "from", "to", "fromCity", "toCity", "currentStation", "nextStation"]) ||
+        (t.stations || []).some(s => uiFilter(activeFilters.text, s, ["code", "name"]))
+      );
+      const fromOk = matchRouteToken(activeFilters.from, [
+        t.from,
+        t.fromCity,
+        `${t.fromCity} (${t.from})`,
+        ...(t.stations || []).flatMap(s => [s.code, s.name, `${s.name} (${s.code})`]),
+      ]);
+      const toOk = matchRouteToken(activeFilters.to, [
+        t.to,
+        t.toCity,
+        `${t.toCity} (${t.to})`,
+        ...(t.stations || []).flatMap(s => [s.code, s.name, `${s.name} (${s.code})`]),
+      ]);
+      return textOk && fromOk && toOk;
+    });
+  }, [trains, activeFilters]);
+
   const handleSearch = () => {
-    setActiveQuery(inputVal.trim());
+    setActiveFilters({
+      text: textInput.trim(),
+      from: fromInput.trim(),
+      to: toInput.trim(),
+    });
   };
 
   return (
@@ -1383,24 +1534,38 @@ function TrainsPage() {
         <p style={{ fontSize: 13, color: "rgba(255,255,255,.38)" }}>Search by train number, name, station code, or city — live delay updates every 45 seconds</p>
       </div>
 
-      <SearchBox value={inputVal} onChange={setInputVal} onSearch={handleSearch}
-        placeholder="e.g. 12301 · Rajdhani · NDLS · Howrah · Chennai · Vande Bharat…"
-        loading={loading}/>
+      <RouteSearchBox
+        textValue={textInput}
+        onTextChange={setTextInput}
+        fromValue={fromInput}
+        onFromChange={setFromInput}
+        toValue={toInput}
+        onToChange={setToInput}
+        onSearch={handleSearch}
+        textPlaceholder="Train no / train name"
+        fromPlaceholder="From station (e.g. Kayamkulam (KYJ))"
+        toPlaceholder="To station (e.g. New Delhi (NDLS))"
+        loading={loading}
+        fromOptions={stationOptions}
+        toOptions={stationOptions}
+        fromListId="train-from-list"
+        toListId="train-to-list"
+      />
 
       <LiveBar lastUpdated={lastUpdated} nextIn={countdown} loading={loading}/>
 
       {error && <div style={{ padding: "12px 17px", background: "rgba(239,68,68,.08)", border: "1px solid rgba(239,68,68,.2)", borderRadius: 12, color: "#f87171", fontSize: 13, marginBottom: 16 }}>{error}</div>}
 
       <div style={{ display: "grid", gap: 13 }}>
-        {loading && !trains.length
+        {loading && !visibleTrains.length
           ? Array.from({ length: 4 }).map((_, i) => <Skeleton key={i}/>)
-          : !trains.length
+          : !visibleTrains.length
             ? <div style={{ textAlign: "center", padding: 60, color: "rgba(255,255,255,.28)" }}>
                 <div style={{ fontSize: 48, marginBottom: 14 }}>🚆</div>
-                <div style={{ fontSize: 15 }}>No trains found{activeQuery ? ` for "${activeQuery}"` : ""}.</div>
+                <div style={{ fontSize: 15 }}>No trains found for selected station filters.</div>
                 <div style={{ fontSize: 12, marginTop: 6 }}>Try a different search.</div>
               </div>
-            : trains.map((t, i) => (
+            : visibleTrains.map((t, i) => (
                 <div key={t.id+i} style={{ animation: "slideUp .35s ease forwards", animationDelay: `${i*.04}s`, opacity: 0 }}>
                   <TrainCard t={t} onClick={setSelected}/>
                 </div>
@@ -1468,9 +1633,11 @@ function HomePage({ setPage }) {
 ═══════════════════════════════════════════════════════════════ */
 export default function App() {
   const [page, setPage] = useState("home");
+  const [theme, setTheme] = useState(() => localStorage.getItem("skyrail.theme") || "dark");
+  useEffect(() => { localStorage.setItem("skyrail.theme", theme); }, [theme]);
 
   return (
-    <div style={{ minHeight: "100vh", background: "#070c1a", color: "white", fontFamily: "'DM Sans','Segoe UI',sans-serif" }}>
+    <div className={theme === "light" ? "theme-light" : ""} style={{ minHeight: "100vh", background: "#070c1a", color: "white", fontFamily: "'DM Sans','Segoe UI',sans-serif" }}>
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700;9..40,800;9..40,900&family=Space+Mono:wght@400;700&display=swap');
         * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -1478,6 +1645,8 @@ export default function App() {
         ::-webkit-scrollbar-track { background: #0a0f1e; }
         ::-webkit-scrollbar-thumb { background: rgba(201,168,76,.3); border-radius: 3px; }
         input::placeholder { color: rgba(255,255,255,.26); }
+        .theme-light { filter: invert(1) hue-rotate(180deg); }
+        .theme-light .mapboxgl-canvas, .theme-light .mapboxgl-map { filter: invert(1) hue-rotate(180deg); }
         @keyframes shimmer { 0%{background-position:-200% 0} 100%{background-position:200% 0} }
         @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
         @keyframes ping { 0%{transform:scale(1);opacity:.7} 100%{transform:scale(2.4);opacity:0} }
@@ -1504,6 +1673,21 @@ export default function App() {
         </div>
 
         <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8 }}>
+          <button
+            onClick={() => setTheme(t => t === "dark" ? "light" : "dark")}
+            style={{
+              border: "1px solid rgba(201,168,76,.28)",
+              background: "rgba(201,168,76,.08)",
+              color: "#c9a84c",
+              borderRadius: 8,
+              padding: "6px 10px",
+              fontSize: 11,
+              fontWeight: 700,
+              cursor: "pointer",
+            }}
+          >
+            {theme === "dark" ? "☀ Light" : "🌙 Dark"}
+          </button>
           <div style={{ width: 7, height: 7, borderRadius: "50%", background: "#22c55e", animation: "pulse 2.5s infinite" }}/>
           <span style={{ fontSize: 11, color: "rgba(255,255,255,.32)" }}>Live · {LIVE_REFRESH_MS / 1000}s refresh</span>
         </div>

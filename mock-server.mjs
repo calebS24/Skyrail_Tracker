@@ -219,15 +219,23 @@ const trainSeeds = [
   { id: "12269", name: "Chennai Duronto", from: "MAS", fromCity: "Chennai", to: "NZM", toCity: "New Delhi", trainType: "Duronto", zone: "SR", distanceKm: 2180, latA: 13.08, lngA: 80.27, latB: 28.59, lngB: 77.25, stations: [["MAS","MGR Chennai Central"],["VSKP","Visakhapatnam"],["BBS","Bhubaneswar"],["ASN","Asansol Jn"],["CNB","Kanpur Central"],["NZM","Hazrat Nizamuddin"]] },
   { id: "12621", name: "Tamil Nadu Express", from: "MAS", fromCity: "Chennai", to: "NDLS", toCity: "New Delhi", trainType: "Superfast Express", zone: "SR", distanceKm: 2180, latA: 13.08, lngA: 80.27, latB: 28.64, lngB: 77.22, stations: [["MAS","MGR Chennai Central"],["NLR","Nellore"],["BZA","Vijayawada"],["NGP","Nagpur"],["BPL","Bhopal Jn"],["NZM","Hazrat Nizamuddin"],["NDLS","New Delhi"]] },
   { id: "12951", name: "Mumbai Rajdhani", from: "MMCT", fromCity: "Mumbai", to: "NDLS", toCity: "New Delhi", trainType: "Rajdhani", zone: "WR", distanceKm: 1380, latA: 18.97, lngA: 72.82, latB: 28.64, lngB: 77.22, stations: [["MMCT","Mumbai Central"],["BRC","Vadodara Jn"],["RTM","Ratlam Jn"],["KOTA","Kota Jn"],["SWM","Sawai Madhopur"],["NDLS","New Delhi"]] },
+  { id: "12627", name: "Karnataka Express", from: "SBC", fromCity: "Bengaluru", to: "NDLS", toCity: "New Delhi", trainType: "Superfast Express", zone: "SWR", distanceKm: 2400, latA: 12.98, lngA: 77.57, latB: 28.64, lngB: 77.22, stations: [["SBC","KSR Bengaluru"],["PUNE","Pune Jn"],["BPL","Bhopal Jn"],["NZM","Hazrat Nizamuddin"],["NDLS","New Delhi"]] },
+  { id: "22633", name: "Thiruvananthapuram Rajdhani", from: "TVC", fromCity: "Thiruvananthapuram", to: "NZM", toCity: "New Delhi", trainType: "Rajdhani", zone: "SR", distanceKm: 2845, latA: 8.49, lngA: 76.95, latB: 28.59, lngB: 77.25, stations: [["TVC","Thiruvananthapuram Central"],["KYJ","Kayamkulam Jn"],["ERS","Ernakulam Jn"],["PUNE","Pune Jn"],["NZM","Hazrat Nizamuddin"]] },
+  { id: "16332", name: "Kerala Express", from: "TVC", fromCity: "Thiruvananthapuram", to: "NZM", toCity: "New Delhi", trainType: "Express", zone: "SR", distanceKm: 3031, latA: 8.49, lngA: 76.95, latB: 28.59, lngB: 77.25, stations: [["TVC","Thiruvananthapuram Central"],["KYJ","Kayamkulam Jn"],["ERS","Ernakulam Jn"],["PUNE","Pune Jn"],["BPL","Bhopal Jn"],["NZM","Hazrat Nizamuddin"]] },
+  { id: "12124", name: "Deccan Queen", from: "PUNE", fromCity: "Pune", to: "CSMT", toCity: "Mumbai", trainType: "Shatabdi", zone: "CR", distanceKm: 192, latA: 18.53, lngA: 73.87, latB: 18.94, lngB: 72.84, stations: [["PUNE","Pune Jn"],["LNL","Lonavala"],["KYN","Kalyan Jn"],["CSMT","Chhatrapati Shivaji Terminus"]] },
+  { id: "16346", name: "Netravati Express", from: "TVC", fromCity: "Thiruvananthapuram", to: "LTT", toCity: "Mumbai", trainType: "Superfast Express", zone: "SR", distanceKm: 1800, latA: 8.49, lngA: 76.95, latB: 19.07, lngB: 72.88, stations: [["TVC","Thiruvananthapuram Central"],["KYJ","Kayamkulam Jn"],["ERS","Ernakulam Jn"],["MAQ","Mangaluru Central"],["LTT","Lokmanya Tilak Terminus"]] },
 ];
 
 const indiaStations = [
   { code: "NDLS", name: "New Delhi", city: "New Delhi", zone: "NR", lat: 28.64, lng: 77.22 },
+  { code: "NZM", name: "Hazrat Nizamuddin", city: "New Delhi", zone: "NR", lat: 28.59, lng: 77.25 },
   { code: "HWH", name: "Howrah Jn", city: "Howrah", zone: "ER", lat: 22.58, lng: 88.36 },
   { code: "MMCT", name: "Mumbai Central", city: "Mumbai", zone: "WR", lat: 18.97, lng: 72.82 },
   { code: "CSMT", name: "Chhatrapati Shivaji Terminus", city: "Mumbai", zone: "CR", lat: 18.94, lng: 72.84 },
+  { code: "LTT", name: "Lokmanya Tilak Terminus", city: "Mumbai", zone: "CR", lat: 19.07, lng: 72.88 },
   { code: "MAS", name: "MGR Chennai Central", city: "Chennai", zone: "SR", lat: 13.08, lng: 80.27 },
   { code: "SBC", name: "KSR Bengaluru", city: "Bengaluru", zone: "SWR", lat: 12.98, lng: 77.57 },
+  { code: "YPR", name: "Yesvantpur Jn", city: "Bengaluru", zone: "SWR", lat: 13.03, lng: 77.56 },
   { code: "BPL", name: "Bhopal Jn", city: "Bhopal", zone: "WCR", lat: 23.26, lng: 77.41 },
   { code: "CNB", name: "Kanpur Central", city: "Kanpur", zone: "NCR", lat: 26.45, lng: 80.35 },
   { code: "LKO", name: "Lucknow NR", city: "Lucknow", zone: "NR", lat: 26.84, lng: 80.92 },
@@ -240,6 +248,11 @@ const indiaStations = [
   { code: "VSKP", name: "Visakhapatnam", city: "Visakhapatnam", zone: "ECoR", lat: 17.72, lng: 83.3 },
   { code: "BBS", name: "Bhubaneswar", city: "Bhubaneswar", zone: "ECoR", lat: 20.27, lng: 85.84 },
   { code: "NGP", name: "Nagpur", city: "Nagpur", zone: "CR", lat: 21.15, lng: 79.09 },
+  { code: "TVC", name: "Thiruvananthapuram Central", city: "Thiruvananthapuram", zone: "SR", lat: 8.49, lng: 76.95 },
+  { code: "KYJ", name: "Kayamkulam Jn", city: "Kayamkulam", zone: "SR", lat: 9.18, lng: 76.5 },
+  { code: "ERS", name: "Ernakulam Jn", city: "Kochi", zone: "SR", lat: 9.97, lng: 76.29 },
+  { code: "CLT", name: "Kozhikode", city: "Kozhikode", zone: "SR", lat: 11.25, lng: 75.78 },
+  { code: "MAQ", name: "Mangaluru Central", city: "Mangaluru", zone: "SR", lat: 12.87, lng: 74.84 },
 ];
 
 function buildGeneratedTrainSeeds(target = 320) {
