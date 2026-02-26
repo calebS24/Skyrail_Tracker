@@ -1429,7 +1429,7 @@ function FlightsPage() {
   const load = useCallback(async (filters = { text: "", from: "", to: "" }) => {
     setLoading(true); setError(null);
     try {
-      const q = `${filters.text} ${filters.from} ${filters.to}`.trim();
+      const q = `${filters.text}`.trim();
       const data = await fetchFlights(q);
       setFlights(Array.isArray(data) ? data : []);
       setLastUpdated(new Date().toLocaleTimeString());
@@ -1470,7 +1470,8 @@ function FlightsPage() {
       const depFields = [f.from, f.fromCity, f.fromState, f.fromCountry, `${f.fromCity} (${f.from})`];
       if (matchRouteToken(fromInput, depFields)) s.add(`${f.toCity} (${f.to})`);
     });
-    return Array.from(s).sort();
+    const arr = Array.from(s).sort();
+    return arr.length ? arr : baseToOptions;
   }, [fromInput, flights, baseToOptions]);
 
   const fromOptions = useMemo(() => {
@@ -1480,7 +1481,8 @@ function FlightsPage() {
       const arrFields = [f.to, f.toCity, f.toState, f.toCountry, `${f.toCity} (${f.to})`];
       if (matchRouteToken(toInput, arrFields)) s.add(`${f.fromCity} (${f.from})`);
     });
-    return Array.from(s).sort();
+    const arr = Array.from(s).sort();
+    return arr.length ? arr : baseFromOptions;
   }, [toInput, flights, baseFromOptions]);
 
   const visibleFlights = useMemo(() => {
@@ -1572,7 +1574,7 @@ function TrainsPage() {
   const load = useCallback(async (filters = { text: "", from: "", to: "" }) => {
     setLoading(true); setError(null);
     try {
-      const q = `${filters.text} ${filters.from} ${filters.to}`.trim();
+      const q = `${filters.text}`.trim();
       const data = await fetchTrains(q);
       setTrains(Array.isArray(data) ? data : []);
       setLastUpdated(new Date().toLocaleTimeString());
@@ -1613,7 +1615,8 @@ function TrainsPage() {
       const depFields = [t.from, t.fromCity, `${t.fromCity} (${t.from})`];
       if (matchRouteToken(fromInput, depFields)) out.add(`${t.toCity} (${t.to})`);
     });
-    return Array.from(out).sort();
+    const arr = Array.from(out).sort();
+    return arr.length ? arr : baseToOptions;
   }, [fromInput, trains, baseToOptions]);
 
   const fromOptions = useMemo(() => {
@@ -1623,7 +1626,8 @@ function TrainsPage() {
       const arrFields = [t.to, t.toCity, `${t.toCity} (${t.to})`];
       if (matchRouteToken(toInput, arrFields)) out.add(`${t.fromCity} (${t.from})`);
     });
-    return Array.from(out).sort();
+    const arr = Array.from(out).sort();
+    return arr.length ? arr : baseFromOptions;
   }, [toInput, trains, baseFromOptions]);
 
   const visibleTrains = useMemo(() => {
