@@ -1451,17 +1451,37 @@ function FlightsPage() {
     return () => clearInterval(cdRef.current);
   }, []);
 
-  const fromOptions = useMemo(() => {
+  const baseFromOptions = useMemo(() => {
     const s = new Set();
     flights.forEach(f => s.add(`${f.fromCity} (${f.from})`));
     return Array.from(s).sort();
   }, [flights]);
 
-  const toOptions = useMemo(() => {
+  const baseToOptions = useMemo(() => {
     const s = new Set();
     flights.forEach(f => s.add(`${f.toCity} (${f.to})`));
     return Array.from(s).sort();
   }, [flights]);
+
+  const toOptions = useMemo(() => {
+    if (!fromInput.trim()) return baseToOptions;
+    const s = new Set();
+    flights.forEach((f) => {
+      const depFields = [f.from, f.fromCity, f.fromState, f.fromCountry, `${f.fromCity} (${f.from})`];
+      if (matchRouteToken(fromInput, depFields)) s.add(`${f.toCity} (${f.to})`);
+    });
+    return Array.from(s).sort();
+  }, [fromInput, flights, baseToOptions]);
+
+  const fromOptions = useMemo(() => {
+    if (!toInput.trim()) return baseFromOptions;
+    const s = new Set();
+    flights.forEach((f) => {
+      const arrFields = [f.to, f.toCity, f.toState, f.toCountry, `${f.toCity} (${f.to})`];
+      if (matchRouteToken(toInput, arrFields)) s.add(`${f.fromCity} (${f.from})`);
+    });
+    return Array.from(s).sort();
+  }, [toInput, flights, baseFromOptions]);
 
   const visibleFlights = useMemo(() => {
     return flights.filter(f => {
@@ -1574,74 +1594,37 @@ function TrainsPage() {
     return () => clearInterval(cdRef.current);
   }, []);
 
-  const stationOptions = useMemo(() => {
+  const baseFromOptions = useMemo(() => {
     const s = new Set();
-    trains.forEach(t => {
-      s.add(`${t.fromCity} (${t.from})`);
-      s.add(`${t.toCity} (${t.to})`);
-      (t.stations || []).forEach(st => s.add(`${st.name} (${st.code})`));
-    });
+    trains.forEach(t => s.add(`${t.fromCity} (${t.from})`));
     return Array.from(s).sort();
   }, [trains]);
 
-  const trainRoutes = useMemo(() => {
-    return trains.map((t) => {
-      const rawStops = [
-        { code: t.from, name: t.fromCity },
-        ...((t.stations || []).map((s) => ({ code: s.code, name: s.name }))),
-        { code: t.to, name: t.toCity },
-      ];
-      const seen = new Set();
-      const stops = rawStops.filter((s) => {
-        const code = str(s?.code, "");
-        const name = str(s?.name, "");
-        if (!code || !name) return false;
-        const key = `${name}|${code}`;
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      });
-      return { stops };
-    });
+  const baseToOptions = useMemo(() => {
+    const s = new Set();
+    trains.forEach(t => s.add(`${t.toCity} (${t.to})`));
+    return Array.from(s).sort();
   }, [trains]);
 
   const toOptions = useMemo(() => {
-    if (!fromInput.trim()) return stationOptions;
+    if (!fromInput.trim()) return baseToOptions;
     const out = new Set();
-    trainRoutes.forEach(({ stops }) => {
-      const fromIndexes = stops
-        .map((s, i) => (
-          matchRouteToken(fromInput, [s.code, s.name, `${s.name} (${s.code})`]) ? i : -1
-        ))
-        .filter((i) => i >= 0);
-      fromIndexes.forEach((idx) => {
-        for (let j = idx + 1; j < stops.length; j += 1) {
-          const s = stops[j];
-          out.add(`${s.name} (${s.code})`);
-        }
-      });
+    trains.forEach((t) => {
+      const depFields = [t.from, t.fromCity, `${t.fromCity} (${t.from})`];
+      if (matchRouteToken(fromInput, depFields)) out.add(`${t.toCity} (${t.to})`);
     });
     return Array.from(out).sort();
-  }, [fromInput, trainRoutes, stationOptions]);
+  }, [fromInput, trains, baseToOptions]);
 
   const fromOptions = useMemo(() => {
-    if (!toInput.trim()) return stationOptions;
+    if (!toInput.trim()) return baseFromOptions;
     const out = new Set();
-    trainRoutes.forEach(({ stops }) => {
-      const toIndexes = stops
-        .map((s, i) => (
-          matchRouteToken(toInput, [s.code, s.name, `${s.name} (${s.code})`]) ? i : -1
-        ))
-        .filter((i) => i >= 0);
-      toIndexes.forEach((idx) => {
-        for (let j = 0; j < idx; j += 1) {
-          const s = stops[j];
-          out.add(`${s.name} (${s.code})`);
-        }
-      });
+    trains.forEach((t) => {
+      const arrFields = [t.to, t.toCity, `${t.toCity} (${t.to})`];
+      if (matchRouteToken(toInput, arrFields)) out.add(`${t.fromCity} (${t.from})`);
     });
     return Array.from(out).sort();
-  }, [toInput, trainRoutes, stationOptions]);
+  }, [toInput, trains, baseFromOptions]);
 
   const visibleTrains = useMemo(() => {
     return trains.filter(t => {
@@ -1653,13 +1636,11 @@ function TrainsPage() {
         t.from,
         t.fromCity,
         `${t.fromCity} (${t.from})`,
-        ...(t.stations || []).flatMap(s => [s.code, s.name, `${s.name} (${s.code})`]),
       ]);
       const toOk = matchRouteToken(activeFilters.to, [
         t.to,
         t.toCity,
         `${t.toCity} (${t.to})`,
-        ...(t.stations || []).flatMap(s => [s.code, s.name, `${s.name} (${s.code})`]),
       ]);
       return textOk && fromOk && toOk;
     });
