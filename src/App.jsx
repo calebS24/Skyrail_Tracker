@@ -1173,7 +1173,7 @@ function TrainModal({ t, onClose }) {
 
           {tab === "details" && (
             <div>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 18 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(130px,1fr))", gap: 10, marginBottom: 14 }}>
                 {[
                   { icon: "🚆", l: "Train No.", v: `#${t.id}` },
                   { icon: "⚡", l: "Category", v: t.trainType },
@@ -1184,20 +1184,20 @@ function TrainModal({ t, onClose }) {
                   { icon: "📅", l: "Frequency", v: t.runDays?.length===7?"Daily":`${t.runDays?.length}×/week` },
                   { icon: "💺", l: "Classes", v: (t.classes||[]).join(", ") },
                 ].map((x, i) => (
-                  <div key={i} style={{ background: "rgba(255,255,255,.03)", border: "1px solid rgba(255,255,255,.07)", borderRadius: 12, padding: "14px 15px" }}>
-                    <div style={{ fontSize: 18, marginBottom: 6 }}>{x.icon}</div>
-                    <div style={{ fontSize: 10, color: "rgba(255,255,255,.36)", marginBottom: 2 }}>{x.l}</div>
-                    <div style={{ fontSize: 13, fontWeight: 700, color: "white" }}>{x.v}</div>
+                  <div key={i} style={{ background: "rgba(255,255,255,.03)", border: "1px solid rgba(255,255,255,.07)", borderRadius: 10, padding: "10px 11px" }}>
+                    <div style={{ fontSize: 15, marginBottom: 5 }}>{x.icon}</div>
+                    <div style={{ fontSize: 9, color: "rgba(255,255,255,.36)", marginBottom: 2 }}>{x.l}</div>
+                    <div style={{ fontSize: 12, fontWeight: 700, color: "white", lineHeight: 1.25 }}>{x.v}</div>
                   </div>
                 ))}
               </div>
-              <div style={{ background: "rgba(255,255,255,.03)", border: "1px solid rgba(255,255,255,.07)", borderRadius: 12, padding: 18 }}>
+              <div style={{ background: "rgba(255,255,255,.03)", border: "1px solid rgba(255,255,255,.07)", borderRadius: 12, padding: 14 }}>
                 <div style={{ fontSize: 10, color: "rgba(255,255,255,.36)", letterSpacing: ".1em", marginBottom: 12 }}>CLASS GUIDE</div>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                   {(t.classes||[]).map((c, i) => (
-                    <div key={i} style={{ padding: "10px 16px", background: "rgba(201,168,76,.07)", border: "1px solid rgba(201,168,76,.22)", borderRadius: 10, textAlign: "center" }}>
-                      <div style={{ fontSize: 16, fontWeight: 800, color: "#c9a84c" }}>{c}</div>
-                      <div style={{ fontSize: 9, color: "rgba(255,255,255,.32)", marginTop: 2 }}>
+                    <div key={i} style={{ padding: "8px 12px", minWidth: 82, background: "rgba(201,168,76,.07)", border: "1px solid rgba(201,168,76,.22)", borderRadius: 10, textAlign: "center" }}>
+                      <div style={{ fontSize: 14, fontWeight: 800, color: "#c9a84c" }}>{c}</div>
+                      <div style={{ fontSize: 8, color: "rgba(255,255,255,.32)", marginTop: 2 }}>
                         {{"1A":"AC First","2A":"AC 2-Tier","3A":"AC 3-Tier","SL":"Sleeper","CC":"Chair Car","EC":"Exec Chair","GN":"General"}[c]||c}
                       </div>
                     </div>
