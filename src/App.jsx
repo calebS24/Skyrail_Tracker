@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
-import Map, { Marker, Source, Layer } from "react-map-gl/mapbox";
+import MapboxMap, { Marker, Source, Layer } from "react-map-gl/mapbox";
 import "mapbox-gl/dist/mapbox-gl.css";
 /* ═══════════════════════════════════════════════════════════════
    LIVE DATA ENGINE
@@ -36,6 +36,37 @@ let amadeusTokenCache = { token: "", expMs: 0 };
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const CABIN_CLASSES = ["Economy", "Business", "First"];
 const DEFAULT_AMENITIES = ["Meals", "Entertainment", "USB"];
+const WEATHER_CACHE = new Map();
+const WEATHER_CODE_LABEL = {
+  0: "Clear",
+  1: "Mainly clear",
+  2: "Partly cloudy",
+  3: "Overcast",
+  45: "Fog",
+  48: "Rime fog",
+  51: "Light drizzle",
+  53: "Drizzle",
+  55: "Dense drizzle",
+  56: "Freezing drizzle",
+  57: "Dense freezing drizzle",
+  61: "Light rain",
+  63: "Rain",
+  65: "Heavy rain",
+  66: "Freezing rain",
+  67: "Heavy freezing rain",
+  71: "Light snow",
+  73: "Snow",
+  75: "Heavy snow",
+  77: "Snow grains",
+  80: "Rain showers",
+  81: "Heavy rain showers",
+  82: "Violent rain showers",
+  85: "Snow showers",
+  86: "Heavy snow showers",
+  95: "Thunderstorm",
+  96: "Thunderstorm hail",
+  99: "Severe thunderstorm hail",
+};
 
 function nowUtc() {
   return Date.now();
@@ -173,6 +204,28 @@ function uiFilter(query, row, fields) {
   if (!query) return true;
   const q = query.toLowerCase();
   return fields.some(k => `${row?.[k] ?? ""}`.toLowerCase().includes(q));
+}
+
+async function fetchLiveWeather(lat, lng) {
+  if (!validCoord(lat, lng)) return "Weather unavailable";
+  const key = `${Number(lat).toFixed(2)},${Number(lng).toFixed(2)}`;
+  const cached = WEATHER_CACHE.get(key);
+  if (cached && (Date.now() - cached.at) < 5 * 60 * 1000) return cached.value;
+
+  const url = withQuery("https://api.open-meteo.com/v1/forecast", {
+    latitude: Number(lat).toFixed(4),
+    longitude: Number(lng).toFixed(4),
+    current: "temperature_2m,weather_code,wind_speed_10m",
+    timezone: "auto",
+  });
+  const data = await httpGetJson(url);
+  const cur = data?.current || {};
+  const temp = Number.isFinite(num(cur.temperature_2m, NaN)) ? `${Math.round(num(cur.temperature_2m))}°C` : "";
+  const codeLabel = WEATHER_CODE_LABEL[num(cur.weather_code)] || "Weather";
+  const wind = Number.isFinite(num(cur.wind_speed_10m, NaN)) ? `${Math.round(num(cur.wind_speed_10m))} km/h wind` : "";
+  const value = [codeLabel, temp, wind].filter(Boolean).join(" · ");
+  WEATHER_CACHE.set(key, { value, at: Date.now() });
+  return value || "Weather unavailable";
 }
 
 function norm(s) {
@@ -458,7 +511,7 @@ function LiveMap({
 
   return (
     <div style={{ height: 195, borderRadius: 14, overflow: "hidden", border: "1px solid rgba(255,255,255,.07)", position: "relative" }}>
-      <Map
+      <MapboxMap
         mapboxAccessToken={CFG.mapboxToken}
         initialViewState={{ latitude: avgLat, longitude: avgLng, zoom }}
         style={{ width: "100%", height: "100%" }}
@@ -485,7 +538,7 @@ function LiveMap({
             <div style={{ fontSize: 18, filter: "drop-shadow(0 0 6px rgba(201,168,76,.8))" }}>{markerEmoji}</div>
           </Marker>
         )}
-      </Map>
+      </MapboxMap>
       <div style={{ position: "absolute", bottom: 8, right: 10, fontSize: 10, color: "rgba(255,255,255,.58)", background: "rgba(8,13,28,.45)", padding: "2px 7px", borderRadius: 9 }}>
         {bottomLabel}
       </div>
@@ -771,14 +824,42 @@ function TrainCard({ t, onClick }) {
 ═══════════════════════════════════════════════════════════════ */
 function FlightModal({ f, onClose }) {
   const [tab, setTab] = useState("overview");
-  if (!f) return null;
-  const ml = f.minsToArrival || 0;
+  const [depWeatherLive, setDepWeatherLive] = useState("");
+  const [arrWeatherLive, setArrWeatherLive] = useState("");
+  const ml = f?.minsToArrival || 0;
   const hl = Math.floor(ml / 60), ml2 = ml % 60;
+
+  useEffect(() => {
+    if (!f) return;
+    let mounted = true;
+    setDepWeatherLive(f.weatherDep || "Loading weather...");
+    setArrWeatherLive(f.weatherArr || "Loading weather...");
+    (async () => {
+      try {
+        const [dw, aw] = await Promise.all([
+          fetchLiveWeather(f.originLat, f.originLng),
+          fetchLiveWeather(f.destLat, f.destLng),
+        ]);
+        if (mounted) {
+          setDepWeatherLive(dw);
+          setArrWeatherLive(aw);
+        }
+      } catch {
+        if (mounted) {
+          setDepWeatherLive(f.weatherDep || "Weather unavailable");
+          setArrWeatherLive(f.weatherArr || "Weather unavailable");
+        }
+      }
+    })();
+    return () => { mounted = false; };
+  }, [f]);
+
+  if (!f) return null;
 
   return (
     <div onClick={e => e.target === e.currentTarget && onClose()}
       style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(0,0,0,.84)", backdropFilter: "blur(10px)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
-      <div style={{ width: "min(680px,100%)", maxHeight: "90vh", overflowY: "auto", background: "linear-gradient(170deg,#080d1c,#0b1226)", border: "1px solid rgba(201,168,76,.28)", borderRadius: 24, boxShadow: "0 50px 140px rgba(0,0,0,.85)" }}>
+      <div style={{ width: "min(680px,100%)", maxHeight: tab === "details" ? "none" : "90vh", overflowY: tab === "details" ? "hidden" : "auto", background: "linear-gradient(170deg,#080d1c,#0b1226)", border: "1px solid rgba(201,168,76,.28)", borderRadius: 24, boxShadow: "0 50px 140px rgba(0,0,0,.85)" }}>
 
         {/* Modal header */}
         <div style={{ background: "linear-gradient(135deg,rgba(201,168,76,.13),rgba(201,168,76,.04))", padding: "26px 30px 0", borderRadius: "24px 24px 0 0" }}>
@@ -828,10 +909,10 @@ function FlightModal({ f, onClose }) {
           </div>
         </div>
 
-        <div style={{ padding: "26px 30px 30px" }}>
+        <div style={{ padding: "20px 24px 24px" }}>
           {tab === "overview" && (
             <div>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12, marginBottom: 16 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(4,minmax(0,1fr))", gap: 10, marginBottom: 12 }}>
                 {[
                   { icon: "🛫", l: "Gate", v: f.gate },
                   { icon: "🏛", l: "Terminal", v: f.terminal },
@@ -840,21 +921,21 @@ function FlightModal({ f, onClose }) {
                   { icon: "✈", l: "Aircraft", v: (f.aircraft || "").split(" ").slice(0,2).join(" ") },
                   { icon: "💵", l: "Price", v: formatUsd(f.priceUSD) },
                 ].map((x, i) => (
-                  <div key={i} style={{ background: "rgba(255,255,255,.03)", border: "1px solid rgba(255,255,255,.07)", borderRadius: 12, padding: "14px 15px" }}>
+                  <div key={i} style={{ background: "rgba(255,255,255,.03)", border: "1px solid rgba(255,255,255,.07)", borderRadius: 10, padding: "10px 11px" }}>
                     <div style={{ fontSize: 18, marginBottom: 6 }}>{x.icon}</div>
                     <div style={{ fontSize: 10, color: "rgba(255,255,255,.36)", marginBottom: 2 }}>{x.l}</div>
-                    <div style={{ fontSize: 14, fontWeight: 700, color: "white" }}>{x.v}</div>
+                    <div style={{ fontSize: 14, fontWeight: 700, color: "white", lineHeight: 1.25 }}>{x.v}</div>
                   </div>
                 ))}
-              </div>
-              <div style={{ background: "rgba(255,255,255,.03)", border: "1px solid rgba(255,255,255,.07)", borderRadius: 12, padding: 18, marginBottom: 12 }}>
-                <div style={{ fontSize: 10, color: "rgba(255,255,255,.36)", letterSpacing: ".1em", marginBottom: 12 }}>AMENITIES</div>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                <div style={{ background: "rgba(255,255,255,.03)", border: "1px solid rgba(255,255,255,.07)", borderRadius: 10, padding: "10px 11px", gridColumn: "span 2" }}>
+                  <div style={{ fontSize: 10, color: "rgba(255,255,255,.36)", letterSpacing: ".1em", marginBottom: 8 }}>AMENITIES</div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
                   {(f.amenities || []).map((a, i) => (
-                    <span key={i} style={{ padding: "4px 12px", background: "rgba(201,168,76,.09)", border: "1px solid rgba(201,168,76,.24)", borderRadius: 20, fontSize: 11, color: "#c9a84c" }}>
+                    <span key={i} style={{ padding: "4px 10px", background: "rgba(201,168,76,.09)", border: "1px solid rgba(201,168,76,.24)", borderRadius: 20, fontSize: 11, color: "#c9a84c" }}>
                       {{"WiFi":"📶","Meals":"🍽","Lounge":"🛋","USB":"🔌","Entertainment":"🎬","Blanket":"🛏","Bar":"🥂"}[a]||"✓"} {a}
                     </span>
                   ))}
+                  </div>
                 </div>
               </div>
               {f.delayMins > 0 && (
@@ -870,41 +951,45 @@ function FlightModal({ f, onClose }) {
 
           {tab === "live" && (
             <div>
-              <div style={{ background: "linear-gradient(135deg,rgba(56,189,248,.1),rgba(56,189,248,.04))", border: "1px solid rgba(56,189,248,.2)", borderRadius: 16, padding: 22, marginBottom: 16 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
-                  <div style={{ width: 8, height: 8, borderRadius: "50%", background: "#22c55e", animation: "pulse 1.2s infinite" }}/>
-                  <span style={{ fontSize: 11, color: "#22c55e", fontWeight: 700, letterSpacing: ".1em" }}>LIVE TRACKING</span>
-                </div>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
-                  {[
-                    { l: "Altitude", v: f.altitude, c: "#38bdf8" },
-                    { l: "Ground Speed", v: f.speed, c: "#38bdf8" },
-                    { l: "Latitude", v: `${f.lat}°`, c: "#c9a84c" },
-                    { l: "Longitude", v: `${f.lng}°`, c: "#c9a84c" },
-                  ].map((x, i) => (
-                    <div key={i}>
-                      <div style={{ fontSize: 10, color: "rgba(255,255,255,.36)" }}>{x.l}</div>
-                      <div style={{ fontSize: 18, fontWeight: 800, color: x.c, fontFamily: "'Space Mono',monospace", marginTop: 3 }}>{x.v}</div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-              <div style={{ background: "rgba(255,255,255,.03)", border: "1px solid rgba(255,255,255,.07)", borderRadius: 14, padding: 20, marginBottom: 14 }}>
-                <div style={{ fontSize: 10, color: "rgba(255,255,255,.36)", letterSpacing: ".1em", marginBottom: 14 }}>JOURNEY PROGRESS</div>
-                <div style={{ display: "flex", alignItems: "center", gap: 16, marginBottom: 14 }}>
-                  <Arc pct={f.progress || 0} size={60}/>
-                  <div>
-                    <div style={{ fontSize: 24, fontWeight: 800, color: "white" }}>{f.progress}% complete</div>
-                    <div style={{ fontSize: 13, color: "rgba(255,255,255,.42)", marginTop: 3 }}>{f.duration} total journey</div>
-                    <div style={{ fontSize: 13, color: "#c9a84c", marginTop: 3 }}>
-                      {hl > 0 ? `${hl}h ` : ""}{ml2}m remaining to {f.toCity}
-                    </div>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(280px,1fr))", gap: 10, marginBottom: 10 }}>
+                <div style={{ background: "linear-gradient(135deg,rgba(56,189,248,.1),rgba(56,189,248,.04))", border: "1px solid rgba(56,189,248,.2)", borderRadius: 16, padding: 16 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
+                    <div style={{ width: 8, height: 8, borderRadius: "50%", background: "#22c55e", animation: "pulse 1.2s infinite" }}/>
+                    <span style={{ fontSize: 11, color: "#22c55e", fontWeight: 700, letterSpacing: ".1em" }}>LIVE TRACKING</span>
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+                    {[
+                      { l: "Altitude", v: f.altitude, c: "#38bdf8" },
+                      { l: "Ground Speed", v: f.speed, c: "#38bdf8" },
+                      { l: "Latitude", v: `${f.lat}°`, c: "#c9a84c" },
+                      { l: "Longitude", v: `${f.lng}°`, c: "#c9a84c" },
+                    ].map((x, i) => (
+                      <div key={i}>
+                        <div style={{ fontSize: 10, color: "rgba(255,255,255,.36)" }}>{x.l}</div>
+                        <div style={{ fontSize: 18, fontWeight: 800, color: x.c, fontFamily: "'Space Mono',monospace", marginTop: 3 }}>{x.v}</div>
+                      </div>
+                    ))}
                   </div>
                 </div>
-                <div style={{ height: 6, background: "rgba(255,255,255,.07)", borderRadius: 3, overflow: "hidden" }}>
-                  <div style={{ height: "100%", width: `${f.progress || 0}%`, background: "linear-gradient(90deg,#c9a84c,#f5d376)", borderRadius: 3, transition: "width .9s ease" }}/>
+
+                <div style={{ background: "rgba(255,255,255,.03)", border: "1px solid rgba(255,255,255,.07)", borderRadius: 14, padding: 14 }}>
+                  <div style={{ fontSize: 10, color: "rgba(255,255,255,.36)", letterSpacing: ".1em", marginBottom: 14 }}>JOURNEY PROGRESS</div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 10 }}>
+                    <Arc pct={f.progress || 0} size={52}/>
+                    <div>
+                      <div style={{ fontSize: 24, fontWeight: 800, color: "white" }}>{f.progress}% complete</div>
+                      <div style={{ fontSize: 13, color: "rgba(255,255,255,.42)", marginTop: 3 }}>{f.duration} total journey</div>
+                      <div style={{ fontSize: 13, color: "#c9a84c", marginTop: 3 }}>
+                        {hl > 0 ? `${hl}h ` : ""}{ml2}m remaining to {f.toCity}
+                      </div>
+                    </div>
+                  </div>
+                  <div style={{ height: 6, background: "rgba(255,255,255,.07)", borderRadius: 3, overflow: "hidden" }}>
+                    <div style={{ height: "100%", width: `${f.progress || 0}%`, background: "linear-gradient(90deg,#c9a84c,#f5d376)", borderRadius: 3, transition: "width .9s ease" }}/>
+                  </div>
                 </div>
               </div>
+
               <LiveMap
                 currentLat={f.lat}
                 currentLng={f.lng}
@@ -920,30 +1005,32 @@ function FlightModal({ f, onClose }) {
 
           {tab === "emissions" && (
             <div>
-              <div style={{ background: "linear-gradient(135deg,rgba(34,197,94,.1),rgba(34,197,94,.03))", border: "1px solid rgba(34,197,94,.2)", borderRadius: 16, padding: 24, textAlign: "center", marginBottom: 18 }}>
-                <div style={{ fontSize: 44, marginBottom: 8 }}>🌿</div>
-                <div style={{ fontSize: 52, fontWeight: 900, color: "#4ade80", fontFamily: "'Space Mono',monospace", lineHeight: 1 }}>{f.carbonKg}<span style={{ fontSize: 20 }}> kg</span></div>
-                <div style={{ fontSize: 14, color: "rgba(255,255,255,.48)", marginTop: 6 }}>CO₂ equivalent · per passenger seat</div>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 12 }}>
+                <div style={{ background: "linear-gradient(135deg,rgba(34,197,94,.1),rgba(34,197,94,.03))", border: "1px solid rgba(34,197,94,.2)", borderRadius: 16, padding: 16, textAlign: "center", display: "flex", flexDirection: "column", justifyContent: "center" }}>
+                  <div style={{ fontSize: 34, marginBottom: 4 }}>🌿</div>
+                  <div style={{ fontSize: 52, fontWeight: 900, color: "#4ade80", fontFamily: "'Space Mono',monospace", lineHeight: 1 }}>{f.carbonKg}<span style={{ fontSize: 20 }}> kg</span></div>
+                  <div style={{ fontSize: 14, color: "rgba(255,255,255,.48)", marginTop: 4 }}>CO₂ equivalent · per passenger seat</div>
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                  {[
+                    { icon: "🚗", l: "vs Driving", v: `${Math.abs(Math.round(f.carbonKg*0.28))}kg ${f.carbonKg>80?"less":"more"}`, c: f.carbonKg>80?"#4ade80":"#f87171" },
+                    { icon: "🚆", l: "vs Train", v: `+${Math.round(f.carbonKg*1.85)}kg more`, c: "#f87171" },
+                    { icon: "🌳", l: "Trees to offset", v: `${Math.ceil(f.carbonKg/21)} trees/yr`, c: "#c9a84c" },
+                    { icon: "💳", l: "Offset cost", v: `~$${Math.round(f.carbonKg*.014)}`, c: "white" },
+                  ].map((x, i) => (
+                    <div key={i} style={{ background: "rgba(255,255,255,.03)", border: "1px solid rgba(255,255,255,.07)", borderRadius: 12, padding: 12 }}>
+                      <div style={{ fontSize: 18, marginBottom: 6 }}>{x.icon}</div>
+                      <div style={{ fontSize: 10, color: "rgba(255,255,255,.36)" }}>{x.l}</div>
+                      <div style={{ fontSize: 17, fontWeight: 700, color: x.c, marginTop: 4 }}>{x.v}</div>
+                    </div>
+                  ))}
+                </div>
               </div>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 18 }}>
-                {[
-                  { icon: "🚗", l: "vs Driving", v: `${Math.abs(Math.round(f.carbonKg*0.28))}kg ${f.carbonKg>80?"less":"more"}`, c: f.carbonKg>80?"#4ade80":"#f87171" },
-                  { icon: "🚆", l: "vs Train", v: `+${Math.round(f.carbonKg*1.85)}kg more`, c: "#f87171" },
-                  { icon: "🌳", l: "Trees to offset", v: `${Math.ceil(f.carbonKg/21)} trees/yr`, c: "#c9a84c" },
-                  { icon: "💳", l: "Offset cost", v: `~$${Math.round(f.carbonKg*.014)}`, c: "white" },
-                ].map((x, i) => (
-                  <div key={i} style={{ background: "rgba(255,255,255,.03)", border: "1px solid rgba(255,255,255,.07)", borderRadius: 12, padding: 16 }}>
-                    <div style={{ fontSize: 22, marginBottom: 8 }}>{x.icon}</div>
-                    <div style={{ fontSize: 10, color: "rgba(255,255,255,.36)" }}>{x.l}</div>
-                    <div style={{ fontSize: 17, fontWeight: 700, color: x.c, marginTop: 4 }}>{x.v}</div>
-                  </div>
-                ))}
-              </div>
-              <div style={{ background: "rgba(255,255,255,.03)", border: "1px solid rgba(255,255,255,.07)", borderRadius: 12, padding: 18 }}>
-                <div style={{ fontSize: 10, color: "rgba(255,255,255,.36)", letterSpacing: ".1em", marginBottom: 14 }}>EMISSION SOURCES</div>
+              <div style={{ background: "rgba(255,255,255,.03)", border: "1px solid rgba(255,255,255,.07)", borderRadius: 12, padding: 12 }}>
+                <div style={{ fontSize: 10, color: "rgba(255,255,255,.36)", letterSpacing: ".1em", marginBottom: 10 }}>EMISSION SOURCES</div>
                 {[{l:"Fuel combustion",p:68},{l:"Contrails & altitude effects",p:22},{l:"Aircraft manufacturing",p:7},{l:"Ground ops",p:3}].map((x, i) => (
-                  <div key={i} style={{ marginBottom: 11 }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: "rgba(255,255,255,.52)", marginBottom: 5 }}>
+                  <div key={i} style={{ marginBottom: 8 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: "rgba(255,255,255,.52)", marginBottom: 4 }}>
                       <span>{x.l}</span><span>{x.p}%</span>
                     </div>
                     <div style={{ height: 4, background: "rgba(255,255,255,.07)", borderRadius: 2 }}>
@@ -958,8 +1045,8 @@ function FlightModal({ f, onClose }) {
           {tab === "weather" && (
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
               {[
-                { title: "Departure", city: `${f.fromCity}, ${f.fromCountry}`, weather: f.weatherDep, icon: "🛫" },
-                { title: "Arrival", city: `${f.toCity}, ${f.toCountry}`, weather: f.weatherArr, icon: "🛬" },
+                { title: "Departure", city: `${f.fromCity}, ${f.fromCountry}`, weather: depWeatherLive, icon: "🛫" },
+                { title: "Arrival", city: `${f.toCity}, ${f.toCountry}`, weather: arrWeatherLive, icon: "🛬" },
               ].map((x, i) => (
                 <div key={i} style={{ background: "rgba(255,255,255,.03)", border: "1px solid rgba(255,255,255,.07)", borderRadius: 16, padding: 22 }}>
                   <div style={{ fontSize: 30, marginBottom: 10 }}>{x.icon}</div>
@@ -1109,36 +1196,38 @@ function TrainModal({ t, onClose }) {
 
           {tab === "live" && (
             <div>
-              <div style={{ background: "linear-gradient(135deg,rgba(56,189,248,.1),rgba(56,189,248,.04))", border: "1px solid rgba(56,189,248,.2)", borderRadius: 16, padding: 22, marginBottom: 16 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
-                  <div style={{ width: 8, height: 8, borderRadius: "50%", background: "#22c55e", animation: "pulse 1.2s infinite" }}/>
-                  <span style={{ fontSize: 11, color: "#22c55e", fontWeight: 700, letterSpacing: ".1em" }}>LIVE RUNNING STATUS</span>
-                </div>
-                <div style={{ fontSize: 20, fontWeight: 800, color: "white" }}>{t.currentStation}</div>
-                <div style={{ fontSize: 13, color: "rgba(255,255,255,.48)", marginTop: 4 }}>
-                  Next: <span style={{ color: "white" }}>{t.nextStation}</span> in ~{t.minsToNext} min
-                </div>
-                {t.delayMins > 0 && (
-                  <div style={{ marginTop: 12, padding: "8px 14px", background: "rgba(245,158,11,.1)", border: "1px solid rgba(245,158,11,.22)", borderRadius: 8, display: "inline-block" }}>
-                    <span style={{ fontSize: 12, color: "#f59e0b", fontWeight: 600 }}>
-                      ⚠ {t.delayMins} min late{t.delayReason ? ` — ${t.delayReason}` : ""}
-                    </span>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: 10, marginBottom: 14 }}>
+                <div style={{ background: "linear-gradient(135deg,rgba(56,189,248,.1),rgba(56,189,248,.04))", border: "1px solid rgba(56,189,248,.2)", borderRadius: 16, padding: 22 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
+                    <div style={{ width: 8, height: 8, borderRadius: "50%", background: "#22c55e", animation: "pulse 1.2s infinite" }}/>
+                    <span style={{ fontSize: 11, color: "#22c55e", fontWeight: 700, letterSpacing: ".1em" }}>LIVE RUNNING STATUS</span>
                   </div>
-                )}
-              </div>
+                  <div style={{ fontSize: 20, fontWeight: 800, color: "white" }}>{t.currentStation}</div>
+                  <div style={{ fontSize: 13, color: "rgba(255,255,255,.48)", marginTop: 4 }}>
+                    Next: <span style={{ color: "white" }}>{t.nextStation}</span> in ~{t.minsToNext} min
+                  </div>
+                  {t.delayMins > 0 && (
+                    <div style={{ marginTop: 12, padding: "8px 14px", background: "rgba(245,158,11,.1)", border: "1px solid rgba(245,158,11,.22)", borderRadius: 8, display: "inline-block" }}>
+                      <span style={{ fontSize: 12, color: "#f59e0b", fontWeight: 600 }}>
+                        ⚠ {t.delayMins} min late{t.delayReason ? ` — ${t.delayReason}` : ""}
+                      </span>
+                    </div>
+                  )}
+                </div>
 
-              <div style={{ background: "rgba(255,255,255,.03)", border: "1px solid rgba(255,255,255,.07)", borderRadius: 14, padding: 20, marginBottom: 14 }}>
-                <div style={{ fontSize: 10, color: "rgba(255,255,255,.36)", letterSpacing: ".1em", marginBottom: 14 }}>JOURNEY PROGRESS</div>
-                <div style={{ display: "flex", alignItems: "center", gap: 16, marginBottom: 14 }}>
-                  <Arc pct={t.progress||0} size={60}/>
-                  <div>
-                    <div style={{ fontSize: 24, fontWeight: 800, color: "white" }}>{t.progress}% complete</div>
-                    <div style={{ fontSize: 13, color: "rgba(255,255,255,.42)", marginTop: 3 }}>{t.distanceKm} km · ~{Math.round((t.distanceKm||0)*(t.progress||0)/100)} km covered</div>
-                    {t.minsToArrival > 0 && <div style={{ fontSize: 13, color: "#c9a84c", marginTop: 3 }}><TimeLeft mins={t.minsToArrival}/> to {t.toCity}</div>}
+                <div style={{ background: "rgba(255,255,255,.03)", border: "1px solid rgba(255,255,255,.07)", borderRadius: 14, padding: 20 }}>
+                  <div style={{ fontSize: 10, color: "rgba(255,255,255,.36)", letterSpacing: ".1em", marginBottom: 14 }}>JOURNEY PROGRESS</div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 16, marginBottom: 14 }}>
+                    <Arc pct={t.progress||0} size={60}/>
+                    <div>
+                      <div style={{ fontSize: 24, fontWeight: 800, color: "white" }}>{t.progress}% complete</div>
+                      <div style={{ fontSize: 13, color: "rgba(255,255,255,.42)", marginTop: 3 }}>{t.distanceKm} km · ~{Math.round((t.distanceKm||0)*(t.progress||0)/100)} km covered</div>
+                      {t.minsToArrival > 0 && <div style={{ fontSize: 13, color: "#c9a84c", marginTop: 3 }}><TimeLeft mins={t.minsToArrival}/> to {t.toCity}</div>}
+                    </div>
                   </div>
-                </div>
-                <div style={{ height: 6, background: "rgba(255,255,255,.07)", borderRadius: 3, overflow: "hidden" }}>
-                  <div style={{ height: "100%", width: `${t.progress||0}%`, background: "linear-gradient(90deg,#c9a84c,#f5d376)", borderRadius: 3, transition: "width .9s ease" }}/>
+                  <div style={{ height: 6, background: "rgba(255,255,255,.07)", borderRadius: 3, overflow: "hidden" }}>
+                    <div style={{ height: "100%", width: `${t.progress||0}%`, background: "linear-gradient(90deg,#c9a84c,#f5d376)", borderRadius: 3, transition: "width .9s ease" }}/>
+                  </div>
                 </div>
               </div>
 
