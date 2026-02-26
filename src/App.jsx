@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import Map, { Marker, Source, Layer } from "react-map-gl/mapbox";
 import "mapbox-gl/dist/mapbox-gl.css";
-import { Analytics } from "@vercel/analytics/next"
 /* ═══════════════════════════════════════════════════════════════
    LIVE DATA ENGINE
    - Worldwide flights: custom backend endpoint OR Aviationstack
