@@ -1584,6 +1584,65 @@ function TrainsPage() {
     return Array.from(s).sort();
   }, [trains]);
 
+  const trainRoutes = useMemo(() => {
+    return trains.map((t) => {
+      const rawStops = [
+        { code: t.from, name: t.fromCity },
+        ...((t.stations || []).map((s) => ({ code: s.code, name: s.name }))),
+        { code: t.to, name: t.toCity },
+      ];
+      const seen = new Set();
+      const stops = rawStops.filter((s) => {
+        const code = str(s?.code, "");
+        const name = str(s?.name, "");
+        if (!code || !name) return false;
+        const key = `${name}|${code}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+      return { stops };
+    });
+  }, [trains]);
+
+  const toOptions = useMemo(() => {
+    if (!fromInput.trim()) return stationOptions;
+    const out = new Set();
+    trainRoutes.forEach(({ stops }) => {
+      const fromIndexes = stops
+        .map((s, i) => (
+          matchRouteToken(fromInput, [s.code, s.name, `${s.name} (${s.code})`]) ? i : -1
+        ))
+        .filter((i) => i >= 0);
+      fromIndexes.forEach((idx) => {
+        for (let j = idx + 1; j < stops.length; j += 1) {
+          const s = stops[j];
+          out.add(`${s.name} (${s.code})`);
+        }
+      });
+    });
+    return Array.from(out).sort();
+  }, [fromInput, trainRoutes, stationOptions]);
+
+  const fromOptions = useMemo(() => {
+    if (!toInput.trim()) return stationOptions;
+    const out = new Set();
+    trainRoutes.forEach(({ stops }) => {
+      const toIndexes = stops
+        .map((s, i) => (
+          matchRouteToken(toInput, [s.code, s.name, `${s.name} (${s.code})`]) ? i : -1
+        ))
+        .filter((i) => i >= 0);
+      toIndexes.forEach((idx) => {
+        for (let j = 0; j < idx; j += 1) {
+          const s = stops[j];
+          out.add(`${s.name} (${s.code})`);
+        }
+      });
+    });
+    return Array.from(out).sort();
+  }, [toInput, trainRoutes, stationOptions]);
+
   const visibleTrains = useMemo(() => {
     return trains.filter(t => {
       const textOk = !activeFilters.text || (
@@ -1634,8 +1693,8 @@ function TrainsPage() {
         fromPlaceholder="From station (e.g. Kayamkulam (KYJ))"
         toPlaceholder="To station (e.g. New Delhi (NDLS))"
         loading={loading}
-        fromOptions={stationOptions}
-        toOptions={stationOptions}
+        fromOptions={fromOptions}
+        toOptions={toOptions}
         fromListId="train-from-list"
         toListId="train-to-list"
       />
